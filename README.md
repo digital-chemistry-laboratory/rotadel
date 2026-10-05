@@ -1,9 +1,9 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo_dark_bg.svg">
-  <img src="docs/images/logo_light_bg.svg" alt="RotADeL logo">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/digital-chemistry-laboratory/rotadel/main/docs/images/logo_dark_bg.svg">
+  <img src="https://raw.githubusercontent.com/digital-chemistry-laboratory/rotadel/main/docs/images/logo_light_bg.svg" alt="RotADeL logo">
 </picture>
 
-![Paper](https://img.shields.io/badge/paper-in%20preparation-lightgrey)
+[![Preprint](https://img.shields.io/badge/ChemRxiv-10.26434%2Fchemrxiv.15009507%2Fv1-blue)](https://doi.org/10.26434/chemrxiv.15009507/v1)
 <!-- TODO: once paper is published, replace the badge above with:
 [![Paper](https://img.shields.io/badge/paper-<PAPER_DOI>-blue)](https://doi.org/<PAPER_DOI>) -->
 <!-- TODO: once rotadel released via GitHub->Zenodo integration, add here:
@@ -51,8 +51,8 @@ $ pip uninstall rotadel
 
 `rotadel` allows to query the pre-computed descriptors for the desired residues, either from a specific structure, or averaged on the whole rotamer ensemble.
 
-The main functionalities are described below. For the full set of options, see the docstrings in [`rotadel/query/query.py`](rotadel/query/query.py). For more detailed explanations, see the associated publication.
-<!-- TODO: once paper is published, add link to "publication"-->
+The main functionalities are described below. For the full set of options, see the docstrings in [`rotadel/query/query.py`](rotadel/query/query.py). For more detailed explanations, see the associated [preprint](https://doi.org/10.26434/chemrxiv.15009507/v1).
+<!-- TODO: once paper is published, replace link to "preprint" by link to "publication"-->
 
 ## Query closest rotamer
 
@@ -139,12 +139,20 @@ The pipeline to generate the 𝚁𝚘𝚝𝙰𝙳𝚎𝙻 descriptors database i
 
 # How to cite
 
-A manuscript is in preparation:
+If you use `rotadel`, please cite the associated publication:
 
-> Lauriane Jacot-Descombes, Kjell Jorner. *Rotamer-Dependent Amino Acid Descriptors as Protein
-> and Peptide Representation for Reactivity and Property Prediction*. 2026. (in preparation)
+```bibtex
+@article{jacot-descombes2026rotadel,
+  title   = {Rotamer-Dependent Amino Acid Descriptors as Protein and Peptide Representation for Reactivity and Property Prediction},
+  author  = {Jacot-Descombes, Lauriane and Jorner, Kjell},
+  journal = {ChemRxiv},
+  year    = {2026},
+  doi     = {10.26434/chemrxiv.15009507/v1},
+  url     = {https://doi.org/10.26434/chemrxiv.15009507/v1}
+}
+```
 
-In the meantime, please cite this repository — see [`CITATION.cff`](CITATION.cff).
+See also [`CITATION.cff`](CITATION.cff).
 
 <!-- TODO: Update once paper is published-->
 

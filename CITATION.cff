@@ -34,5 +34,9 @@ preferred-citation:
       family-names: Jorner
       email: kjell.jorner@chem.ethz.ch
       orcid: "https://orcid.org/0000-0002-4191-6790"
+  journal: ChemRxiv
   year: 2026
-  # TODO: once paper is published, fill in journal, volume, issue, pages, doi, url
+  month: 9
+  doi: "10.26434/chemrxiv.15009507/v1"
+  url: "https://doi.org/10.26434/chemrxiv.15009507/v1"
+  # TODO: once paper is published, replace preprint by paper's journal, volume, issue, pages, doi, url
