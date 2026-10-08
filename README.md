@@ -6,8 +6,7 @@
 [![Preprint](https://img.shields.io/badge/ChemRxiv-10.26434%2Fchemrxiv.15009507%2Fv1-blue)](https://doi.org/10.26434/chemrxiv.15009507/v1)
 <!-- TODO: once paper is published, replace the badge above with:
 [![Paper](https://img.shields.io/badge/paper-<PAPER_DOI>-blue)](https://doi.org/<PAPER_DOI>) -->
-<!-- TODO: once rotadel released via GitHub->Zenodo integration, add here:
-[![DOI](https://zenodo.org/badge/DOI/<ROTADEL_ZENODO_CONCEPT_DOI>.svg)](https://doi.org/<ROTADEL_ZENODO_CONCEPT_DOI>) -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22941630.svg)](https://doi.org/10.5281/zenodo.22941630)
 ![PyPI - License](https://img.shields.io/pypi/l/rotadel)
 [![PyPI](https://img.shields.io/pypi/v/rotadel)](https://pypi.org/project/rotadel/)
 ![Python requires](https://img.shields.io/badge/dynamic/json?query=info.requires_python&label=python&url=https%3A%2F%2Fpypi.org%2Fpypi%2Frotadel%2Fjson)
@@ -160,5 +159,4 @@ See also [`CITATION.cff`](CITATION.cff).
 
 The code and data to reproduce the study of the associated publication can be found on Zenodo: [10.5281/zenodo.22772031](https://doi.org/10.5281/zenodo.22772031).
 
-The exact version of `rotadel` used for the publication is also archived on Zenodo.
-<!-- TODO: once rotadel released via GitHub->Zenodo integration, add link to that release's version DOI -->
+The exact version of `rotadel` used for the publication (v0.1.0) is also archived on Zenodo: [10.5281/zenodo.22941631](https://doi.org/10.5281/zenodo.22941631).
