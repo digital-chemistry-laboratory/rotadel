@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sqlite3
 from typing_extensions import deprecated
+import warnings
 
 import mdtraj as md
 import numpy as np
@@ -52,6 +53,18 @@ def charge_from_ph(residue: str, pH: float) -> int:
         charge = RES_SPECIES[ONE_TO_THREE_AA[residue]]["charge"]
 
     return charge
+
+
+def _warn_disulfide_approx() -> None:
+    """Warn that disulfide S-S cysteines are approximated by thiol S-H cysteine.
+
+    Constant message so that Python's default warnings filter shows it only once per process.
+    """
+    warnings.warn(
+        "Disulfide-bonded cysteine (CYX) detected. RotADeL does not currently contain explicit disulfide descriptors; "
+        "thiol cysteine (charge 0) descriptors are returned as the closest available approximation.",
+        stacklevel=3,
+    )
 
 
 @lru_cache()
@@ -173,7 +186,8 @@ def get_descriptors_pdbs(
             Only used when res_positions is given
         chains: PDB chain IDs for each residue to query. If not given, first chain in PDB is used
         pH: if given, deduce charge of each residue from sidechain pKa at this pH.
-            Only affects D, E, C, H, K (other amino acids only have one charge state in the library).
+            Only affects D, E, C, H, K (other amino acids only have one charge state in the library). Ignored for CYX
+            (disulfide S-S cysteines), which are approximated by thiol S-H (charge 0) independently of pH.
             Mutually exclusive with `charges`
         charges: charges for each residue to query, mutually exclusive with `pH`.
             If not given, default value will be deduced from given pH or residue name in PDB file
@@ -278,7 +292,8 @@ def query_closest(
             Only used when res_position is given
         chain: PDB chain ID containing the target residue. If None, the first residue matching pdb_res_num is taken
         pH: if given, deduce charge of each residue from sidechain pKa at this pH.
-            Only affects D, E, C, H, K (other amino acids only have one charge state in the library).
+            Only affects D, E, C, H, K (other amino acids only have one charge state in the library). Ignored for CYX
+            (disulfide S-S cysteines), which are approximated by thiol S-H (charge 0) independently of pH.
             Mutually exclusive with `charges`
         charge: charge of the target residue, mutually exclusive with `pH`.
             If not given, default value will be deduced from given pH or residue name in PDB file
@@ -324,10 +339,14 @@ def query_closest(
     # If they are not given as arguments, get charge/tautomer associated with residue name in PDB file
     target_species = RES_SPECIES[target_name]
     target_letter = target_species["letter"]
-    if pH is not None:
+    # Disulfide-bonded cysteines have no H on S => charge not changed by pH
+    is_disulfide = target_name == "CYX"
+    if pH is not None and not is_disulfide:
         charge = charge_from_ph(target_letter, pH)
     elif charge is None:
         charge = target_species["charge"]
+    if is_disulfide and charge == 0:
+        _warn_disulfide_approx()
     if tautomer is None and target_letter == "H" and charge == 0:
         tautomer = target_species["tautomer"]
     elif tautomer is not None and target_letter != "H":
@@ -559,6 +578,8 @@ def get_descriptors_sequences(
         res_positions: positions of the target residues in the amino acid sequence (1-indexed)
         pH: if given, deduce charge of each residue from sidechain pKa at this pH.
             Only affects D, E, C, H, K (other amino acids only have one charge state in the library).
+            One-letter sequences cannot flag disulfide-bonded cysteines: if given pH >= cysteine pKa, will be considered
+            as thiolates. For a better approximation as thiols, assign their charges explicitly to 0.
             Mutually exclusive with `charges`
         charges: charges for each residue to query, mutually exclusive with `pH`.
             If not given, default value will be deduced from given pH or residue name
@@ -644,7 +665,10 @@ def query_average(
         left_neighbour: one or three letter(s) code of the amino acid left from `residue`
         right_neighbour: one or three letter(s) code of the amino acid right from `residue`
         pH: if given, deduce charge of each residue from sidechain pKa at this pH.
-            Only affects D, E, C, H, K (other amino acids only have one charge state in the library).
+            Only affects D, E, C, H, K (other amino acids only have one charge state in the library). Ignored for CYX
+            (disulfide S-S cysteines), which are approximated by thiol S-H (charge 0) independently of pH.
+            One-letter sequences cannot flag disulfide cysteines: if given pH >= cysteine pKa, will be considered
+            as thiolates. For a better approximation as thiols, assign explicitly ``charge=0``.
             Mutually exclusive with `charges`
         charge: charge of the residue, mutually exclusive with `pH`.
             If not given, default value will be deduced from given pH or residue name
@@ -668,10 +692,14 @@ def query_average(
         raise ValueError("Specify either `charge` or `pH`, not both.")
 
     aa_letter = RES_SPECIES[residue]["letter"]
-    if pH is not None:
+    # Disulfide-bonded cysteines have no H on S => charge not changed by pH
+    is_disulfide = residue == "CYX"
+    if pH is not None and not is_disulfide:
         charge = charge_from_ph(aa_letter, pH)
     elif charge is None:
         charge = RES_SPECIES[residue]["charge"]
+    if is_disulfide and charge == 0:
+        _warn_disulfide_approx()
     if aa_letter == "H":
         if tautomer is None and charge == 0:
             tautomer = RES_SPECIES[residue]["tautomer"]

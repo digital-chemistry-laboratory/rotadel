@@ -246,9 +246,10 @@ def run_constraint_xtb(
 
     # Run xtb from command line
     command = f"xtb {geo_file} --opt --chrg {charge} --alpb {solvent} -I xcontrol"
-    with open(path_run / "xtb.out", "w") as stdout, open(
-        f"{path_run}/xtb.err", "w"
-    ) as stderr:
+    with (
+        open(path_run / "xtb.out", "w") as stdout,
+        open(f"{path_run}/xtb.err", "w") as stderr,
+    ):
         env = dict(os.environ)
         env["OMP_NUM_THREADS"] = f"{config.OMP_NUM_THREADS},1"
         env["MKL_NUM_THREADS"] = f"{config.OMP_NUM_THREADS}"
@@ -355,6 +356,7 @@ def start_rotamer_geo(
     elif letter == "C" and charge == 0:
         species = "CYS"
     elif letter == "C" and charge == -1:
+        # Negative cysteine: thiolate, not disulfide, but OpenMM's `addHydrogens` requires "CYX" for any 'no H on S'
         species = "CYX"
     elif letter == "K" and charge == 1:
         species = "LYS"

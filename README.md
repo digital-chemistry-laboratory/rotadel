@@ -128,6 +128,21 @@ The residue charge (and, for histidine, the tautomer "E" or "D") can be given as
 
 `query_closest` accepts the same `charge`/`tautomer`/`pH` arguments as `query_average`. The batch functions `get_descriptors_pdbs` and `get_descriptors_sequences` take the plural `charges`/`tautomers` (sequence of one value per target residue) instead (and same `pH` argument).
 
+If the residues are read from PDB files as detailed [above](#batch-queries-over-pdb-files), their state (charge and tautomer) is automatically deduced from the PDB's residue names (see [RES_SPECIES](rotadel/common/constants.py) for a list of all recognised names).
+
+### Disulfide-bonded cysteines
+
+𝚁𝚘𝚝𝙰𝙳𝚎𝙻 does not currently contain explicit disulfide descriptors; instead, disulfide-bonded cysteines are approximated by thiol cysteines (charge 0). They are identified only by the residue name "CYX" in PDB files and provided pH has no effect on "CYX" residues. However, a charge given as argument still overwrites the built-in thiol approximation. For one-letter sequences, disulfide-bonded cysteines cannot be automatically identified but the charge can be given as argument.
+
+```python
+>>> query_average("CYX")            # descriptors from thiol cysteine (charge 0)
+>>> query_average("CYX", pH=9)      # descriptors from thiol cysteine (charge 0)
+>>> query_average("CYX", charge=-1) # descriptors from thiolate cysteine (charge -1)
+>>> query_average("C")              # descriptors from thiol cysteine (charge 0)
+>>> query_average("C", pH=9)        # descriptors from thiolate cysteine (charge -1)
+>>> query_average("C", charge=0)    # descriptors from thiol cysteine (charge 0)
+```
+
 ## Listing available descriptors
 
 The function `get_descriptors_names()` from [`rotadel/common/sql.py`](rotadel/common/sql.py) returns the list of all properties available in the 𝚁𝚘𝚝𝙰𝙳𝚎𝙻 database. If `only_mol=True` is given to this function, only the names of the molecular properties (excluding the atomic descriptors) are returned.
