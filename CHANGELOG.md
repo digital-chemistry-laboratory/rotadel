@@ -9,10 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Clearer handling of the approximation of disulfide-bonded cysteines by neutral thiol cysteine.
+- Clearer handling of the approximation of disulfide-bonded cysteines by neutral thiol cysteine
+
+### Fixed
+
+- PDB residue names associated with charged histidine (HIP, HIH, HSP) assigned as neutral by the pH or charge arguments given in `query_average`/`query_closest` use the default tautomer "E" instead of matching no rotamer
+- `query_average` neighbours given by recognised PDB residue names no longer raise an error
 
 ## [0.1.0] - 2026-09-24
 
 ### Added
 
-- Initial public release on GitHub.
+- Initial public release on GitHub

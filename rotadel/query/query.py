@@ -63,8 +63,63 @@ def _warn_disulfide_approx() -> None:
     warnings.warn(
         "Disulfide-bonded cysteine (CYX) detected. RotADeL does not currently contain explicit disulfide descriptors; "
         "thiol cysteine (charge 0) descriptors are returned as the closest available approximation.",
-        stacklevel=3,
+        stacklevel=4,
     )
+
+
+def _resolve_species(
+    res_name: str, pH: float | None, charge: int | None, tautomer: str | None
+) -> tuple[str, int, str | None]:
+    """Resolve the residue species (letter, charge, tautomer) from PDB's residue name or three-letter code.
+
+    When charge, tautomer, or pH are given, they take precedence over the default values associated
+    with residue name in `constants.RES_SPECIES`.
+
+    Args:
+        res_name: residue name, any from `constants.RES_SPECIES`
+        pH: if given, deduce charge from sidechain pKa at this pH (ignored for CYX), mutually exclusive with `charge`
+        charge: charge of the residue, mutually exclusive with `pH`
+        tautomer: tautomer of the residue if applicable ("D" or "E" for histidine)
+    Returns:
+        Tuple (letter, charge, tautomer) of the residue species
+    """
+    if charge is not None and pH is not None:
+        raise ValueError("Specify either `charge` or `pH`, not both.")
+    species = RES_SPECIES[res_name]
+    letter = species["letter"]
+    # Disulfide-bonded cysteines have no H on S => charge not changed by pH
+    is_disulfide = res_name == "CYX"
+    if pH is not None and not is_disulfide:
+        charge = charge_from_ph(letter, pH)
+    elif charge is None:
+        charge = species["charge"]
+    if is_disulfide and charge == 0:
+        _warn_disulfide_approx()
+    if letter == "H":
+        if tautomer is None and charge == 0:
+            # PDB names of charged His have no tautomer => if charge set to 0, take default tautomer of neutral His
+            tautomer = species["tautomer"] or RES_SPECIES["HIS"]["tautomer"]
+        if tautomer is not None and charge != 0:
+            raise ValueError(
+                "Histidine tautomers only available for charge 0, "
+                f"but charge {charge} and tautomer {tautomer} were specified."
+            )
+    elif tautomer is not None:
+        raise ValueError("Tautomers can only be specified for histidine.")
+    return letter, charge, tautomer
+
+
+def _get_three_letters_code(res_name: str) -> str:
+    """Convert a one letter code or a residue name from `constants.RES_SPECIES` to the standard three letters code."""
+    res_name = res_name.upper()
+    letter = (
+        res_name if len(res_name) == 1 else RES_SPECIES.get(res_name, {}).get("letter")
+    )
+    if letter not in ONE_TO_THREE_AA:
+        raise ValueError(
+            f"Unknown residue name {res_name}, see `constants.RES_SPECIES` for recognised names."
+        )
+    return ONE_TO_THREE_AA[letter]
 
 
 @lru_cache()
@@ -336,21 +391,10 @@ def query_closest(
         )
     target_name = target_res.name
 
-    # If they are not given as arguments, get charge/tautomer associated with residue name in PDB file
-    target_species = RES_SPECIES[target_name]
-    target_letter = target_species["letter"]
-    # Disulfide-bonded cysteines have no H on S => charge not changed by pH
-    is_disulfide = target_name == "CYX"
-    if pH is not None and not is_disulfide:
-        charge = charge_from_ph(target_letter, pH)
-    elif charge is None:
-        charge = target_species["charge"]
-    if is_disulfide and charge == 0:
-        _warn_disulfide_approx()
-    if tautomer is None and target_letter == "H" and charge == 0:
-        tautomer = target_species["tautomer"]
-    elif tautomer is not None and target_letter != "H":
-        raise ValueError("Tautomers can only be specified for histidine.")
+    # Get charge/tautomer from given argument, given pH, or from residue name in PDB file
+    target_letter, charge, tautomer = _resolve_species(
+        target_name, pH, charge, tautomer
+    )
 
     # Only one possibility for Ala and Gly as they do not have chi angles
     if target_letter in ["A", "G"]:
@@ -691,26 +735,7 @@ def query_average(
     if charge is not None and pH is not None:
         raise ValueError("Specify either `charge` or `pH`, not both.")
 
-    aa_letter = RES_SPECIES[residue]["letter"]
-    # Disulfide-bonded cysteines have no H on S => charge not changed by pH
-    is_disulfide = residue == "CYX"
-    if pH is not None and not is_disulfide:
-        charge = charge_from_ph(aa_letter, pH)
-    elif charge is None:
-        charge = RES_SPECIES[residue]["charge"]
-    if is_disulfide and charge == 0:
-        _warn_disulfide_approx()
-    if aa_letter == "H":
-        if tautomer is None and charge == 0:
-            tautomer = RES_SPECIES[residue]["tautomer"]
-        if tautomer is not None and charge != 0:
-            raise ValueError(
-                "Histidine tautomers only available for charge 0, "
-                f"but charge {charge} and tautomer {tautomer} were specified."
-            )
-    else:
-        if tautomer is not None:
-            raise ValueError("Tautomers can only be specified for histidine.")
+    aa_letter, charge, tautomer = _resolve_species(residue, pH, charge, tautomer)
 
     backbone_probs = parse_ndrd(ndrd_path, aa_letter, left_neighbour, right_neighbour)
 
@@ -780,17 +805,12 @@ def parse_ndrd(
     """
     ndrd_step_10 = _read_ndrd(ndrd_csv)
 
-    residue = residue.upper()
-    if len(residue) == 1:
-        residue = ONE_TO_THREE_AA[residue]
+    # NDRD only contains standard three letters codes: neighbours' protonation state is not considered
+    residue = _get_three_letters_code(residue)
     if left_neighbour is not None:
-        left_neighbour = left_neighbour.upper()
-        if len(left_neighbour) == 1:
-            left_neighbour = ONE_TO_THREE_AA[left_neighbour]
+        left_neighbour = _get_three_letters_code(left_neighbour)
     if right_neighbour is not None:
-        right_neighbour = right_neighbour.upper()
-        if len(right_neighbour) == 1:
-            right_neighbour = ONE_TO_THREE_AA[right_neighbour]
+        right_neighbour = _get_three_letters_code(right_neighbour)
 
     # Treat trans (PRO) and cis (CPR) prolines together
     target_res = [residue] if residue != "PRO" else [residue, "CPR"]
