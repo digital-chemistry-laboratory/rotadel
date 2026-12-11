@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Clearer handling of the approximation of disulfide-bonded cysteines by neutral thiol cysteine
 - Database schema: rotamers differing only by their backbone angles (same residue / chi angles / charge / tautomer) share one same side-chain => its geometry optimisation and descriptors calculation is only performed and stored once => reduces runtime and database size
+- Specify Zenodo record ID so that each `rotadel` version downloads the Zenodo record version of the database it was released with
 
 ### Fixed
 

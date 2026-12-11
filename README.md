@@ -25,16 +25,20 @@ $ pip install rotadel
 
 ## Descriptors database
 
-The pre-computed descriptors database is downloaded automatically from Zenodo and cached locally the first time it is needed.
+The pre-computed descriptors database is downloaded automatically from Zenodo and cached locally the first time it is needed: nothing else to do after installation.
 
-In case this automatic download fails (e.g. if the package is installed on a machine without internet access), follow the steps below to manually get the database files:
+### Optional: use your own database folder
 
-1. Download both `rotadel.db` and `ndrd_step10.csv` from the [database's Zenodo record](https://doi.org/10.5281/zenodo.22772020).
+In case the automatic download fails (e.g. if the package is installed on a machine without internet access), follow the steps below to manually get the database files:
+
+1. Download both `rotadel.db` and `ndrd_step10.csv` from the [database's Zenodo record](https://doi.org/10.5281/zenodo.22772020) (version matching your `rotadel` version).
 2. Place them both into the same empty folder on the machine where `rotadel` is installed.
 3. Before using `rotadel`, point it at that folder:
     ```shell
     $ export ROTADEL_DATABASE_DIR=<path_to_that_folder>
     ```
+
+`ROTADEL_DATABASE_DIR` can also be set to use a modified copy of the database instead of the one released with `rotadel`.
 
 To regenerate the database from scratch instead of downloading it, see [Generate the database](#generate-the-database).
 
