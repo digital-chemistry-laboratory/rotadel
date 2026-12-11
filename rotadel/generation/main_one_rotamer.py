@@ -12,6 +12,7 @@ from rotadel.common.config import ANGLES_JSON_PATH
 from rotadel.common.io import lock
 from rotadel.generation.rotamer import Rotamer
 from rotadel.common.sql import init_sql_db
+from rotadel.common.utils import parse_rotamer_id
 
 
 def parse_args():
@@ -88,14 +89,7 @@ def main(
 
     with open(angles_json, "r") as f:
         dunbrack_all_rotamers = json.load(f)
-    rotamer_id_dunbrack = rotamer_id.split("c")[0]
-    species_info = rotamer_id.split("c")[-1]
-    if "t" in species_info:
-        charge = int(species_info.split("t")[0])
-        tautomer = species_info.split("t")[-1]
-    else:
-        charge = int(species_info)
-        tautomer = None
+    rotamer_id_dunbrack, charge, tautomer = parse_rotamer_id(rotamer_id)
     dunbrack_data = dunbrack_all_rotamers[rotamer_id_dunbrack]
 
     try:

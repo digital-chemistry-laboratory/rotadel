@@ -132,12 +132,17 @@ def _read_ndrd(ndrd_csv: Path | str) -> pd.DataFrame:
 def _get_rotamers_cached(
     sql_path: str, res_letter: str, charge: int, tautomer: str | None
 ) -> tuple:
-    """Fetch and cache rotamers for a given residue/charge/tautomer."""
+    """Fetch and cache rotamers for a given residue/charge/tautomer.
+
+    Rotamers differing only by their backbone angles share the same sidechain, so only the unique sidechains
+    (identified by the ID of the rotamer they were calculated for) are fetched.
+    """
     with sqlite3.connect(sql_path) as conn:
         cur = conn.cursor()
         cur.execute(
-            """SELECT rotamer_id, chi1, chi2, chi3, chi4, descriptors
-            FROM rotamers_data WHERE letter = ? AND charge = ? AND tautomer IS ?""",
+            """SELECT sidechain_id, chi1, chi2, chi3, chi4, descriptors
+            FROM sidechains WHERE letter = ? AND charge = ? AND tautomer IS ?
+            ORDER BY rowid""",
             (res_letter, charge, tautomer),
         )
         rows = cur.fetchall()
@@ -146,6 +151,7 @@ def _get_rotamers_cached(
         return (), np.empty((0, 4)), ()
 
     rotamer_ids, chis_list, descriptors_list = [], [], []
+    # Sidechains have unique chi angles, except for proline once its chi3 is ignored
     seen: set[tuple] = set()
     for rotamer_id, chi1, chi2, chi3, chi4, desc in rows:
         # Ignore chi3 from Dunbrack library for proline as normally defined with 2 chis
@@ -402,7 +408,7 @@ def query_closest(
         with sqlite3.connect(sql_path) as conn:
             cur = conn.cursor()
             cur.execute(
-                "SELECT descriptors FROM rotamers_data WHERE rotamer_id = ?;",
+                "SELECT descriptors FROM sidechains WHERE sidechain_id = ?;",
                 (rotamer_id,),
             )
             descriptors = cur.fetchone()[0]
@@ -749,15 +755,26 @@ def query_average(
 
     with sqlite3.connect(sql_path) as conn:
         cur = conn.cursor()
+        # Rotamers with the same sidechain share its descriptors => fetch and parse them once per sidechain
         cur.execute(
-            """SELECT prob, phi, psi, descriptors FROM rotamers_data
+            """SELECT sidechain_id, descriptors FROM sidechains
             WHERE letter = ? AND charge = ? AND tautomer IS ?""",
+            (aa_letter, charge, tautomer),
+        )
+        sidechains_descriptors = {
+            sidechain_id: json.loads(desc_str)
+            for sidechain_id, desc_str in cur.fetchall()
+        }
+        cur.execute(
+            """SELECT prob, phi, psi, sidechain_id FROM rotamers_data
+            WHERE letter = ? AND charge = ? AND tautomer IS ?
+            ORDER BY rowid""",
             (aa_letter, charge, tautomer),
         )
 
         avg_descriptors = {}
         all_rotamer_probs = []
-        for prob_sidechain, phi, psi, desc_str in cur.fetchall():
+        for prob_sidechain, phi, psi, sidechain_id in cur.fetchall():
 
             # Fetch normalised backbone probability for the given phi & psi
             if aa_letter in ["A", "G"]:
@@ -770,8 +787,9 @@ def query_average(
 
             prob_rotamer = prob_sidechain * prob_backbone
             all_rotamer_probs.append(prob_rotamer)
-            descriptors = json.loads(desc_str)
-            calc_weighted_desc(avg_descriptors, prob_rotamer, descriptors)
+            calc_weighted_desc(
+                avg_descriptors, prob_rotamer, sidechains_descriptors[sidechain_id]
+            )
 
         prob_sum = sum(all_rotamer_probs)
         if not np.isclose(prob_sum, 1.0, atol=0.01):
@@ -963,7 +981,7 @@ def query_closest_rmsd(
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT rotamer_id, chi2, chi3, chi4, descriptors FROM rotamers_data
+            SELECT sidechain_id, chi2, chi3, chi4, descriptors FROM sidechains
             where res = ? AND charge = ? AND tautomer IS ?
             """,
             (residue, charge, tautomer),
@@ -973,7 +991,7 @@ def query_closest_rmsd(
                 continue
             already_calculated.add((chi2, chi3, chi4))
             el_rotamer, coords_rotamer = get_xyz_from_sql(
-                cur, "sidechainH_xyz", rotamer_id
+                "sidechainH_xyz", rotamer_id, sql_path
             )
 
             # Remove hydrogens

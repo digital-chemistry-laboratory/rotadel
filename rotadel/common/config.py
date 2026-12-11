@@ -7,6 +7,7 @@ import requests
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 ANGLES_JSON_PATH = ROOT_DIR / "data" / "angles_combined.json"
+KEYS_SIDECHAINS_CSV_PATH = ROOT_DIR / "data" / "keys_species_sidechains.csv"
 
 # Config for xtb parallelisation
 OMP_NUM_THREADS: int = 1

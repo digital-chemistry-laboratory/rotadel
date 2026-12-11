@@ -58,15 +58,18 @@ Each step below depends on the output(s) of the previous ones and must be perfor
 5. Curate the rotamer data and prepare batches to submit the descriptor calculation jobs:
    - Run [`rotadel/generation/prepare_keys.ipynb`](prepare_keys.ipynb) top to bottom.
    
-   Reads `data/angles_Dunbrack.json` and `data/keys_species_initial.csv` → write `data/keys_species_cleaned.csv`
-   and, in the last cell, splits it into `data/batches_keys_species_6490_cleaned/batch_*`.
+   Reads `data/angles_Dunbrack.json`, `data/keys_species_initial.csv` and `data/angles_combined.json` → writes:
+   - `data/keys_species_cleaned.csv`: IDs of all rotamers kept in the library
+   - `data/keys_species_sidechains.csv`: ID of each rotamer and of its side-chain. Rotamers that differ only by their backbone angles (phi, psi) but have the same residue / chi angles / charge / tautomer share the same
+   side-chain: geometry optimisation and descriptors calculation is performed only for the first of them (in keys order), its ID is the side-chain ID, and all rotamers with same side-chain refer to it.
+   - `data/keys_sidechains.csv`: IDs of the side-chains to calculate, split in the last cell into `data/batches_keys_sidechains/batch_*`.
 
-## 3. Run the per-rotamer descriptor calculation
+## 3. Run the per-side-chain descriptor calculation
 
 Submit the batches produced above as SLURM jobs from `jobs/`:
 
 - `sbatch jobs/submit_batches.sh` submits one `jobs/submit_series.sh` job per batch file. Each one runs
-  `rotadel.generation.main_one_rotamer` on every rotamer ID in its batch, using
+  `rotadel.generation.main_one_rotamer` on every side-chain ID in its batch, using
   `data/angles_combined.json` as `--angles_json`, and writes one `.db` file per
   batch under `data/batches_sql_output/`.
 
@@ -75,3 +78,5 @@ Submit the batches produced above as SLURM jobs from `jobs/`:
 ```shell
 $ python rotadel/generation/merge_sql.py data/batches_sql_output
 ```
+
+Merges the calculated side-chains of all batches and adds the entries of all rotamers (with their backbone angles and probabilities from `data/angles_combined.json`), each referring to its side-chain given in `data/keys_species_sidechains.csv`. Side-chains and rotamers are stored in keys order, independently of the batches.

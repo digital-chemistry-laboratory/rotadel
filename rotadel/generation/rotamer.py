@@ -35,6 +35,9 @@ class Rotamer:
         self._sidechainH_coordinates = None
         self._sidechainH_mapping = None
         self._descriptors = {}
+        # Sidechain (same residue, chi angles, charge and tautomer) providing the sidechain-H geometry and descriptors:
+        # the rotamer itself if calculated, or the existing sidechain it was copied from
+        self._sidechain_id = key
 
     def load_existing_sidechain_json(self, json_file: str | PathLike) -> bool:
         """Check if the sidechain already exists in the JSON file, if yes load its coordinates and descriptors.
@@ -79,8 +82,8 @@ class Rotamer:
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT rotamer_id, descriptors
-            FROM rotamers_data
+            SELECT sidechain_id, descriptors
+            FROM sidechains
             WHERE res = ? AND chi1 IS ? AND chi2 IS ? AND chi3 IS ? AND chi4 IS ?
             AND charge = ? AND tautomer IS ?
             LIMIT 1
@@ -99,22 +102,23 @@ class Rotamer:
         if not match:
             return False
 
-        matching_rotamer_key, descriptors = match
+        matching_sidechain_id, descriptors = match
 
         cur.execute(
             """
             SELECT element, x, y, z
             FROM sidechainH_xyz
-            WHERE rotamer_id = ?
+            WHERE sidechain_id = ?
             ORDER BY atom_idx
         """,
-            (matching_rotamer_key,),
+            (matching_sidechain_id,),
         )
         rows = cur.fetchall()
         self._sidechainH_elements = np.array([r[0] for r in rows])
         self._sidechainH_coordinates = np.array([r[1:] for r in rows], dtype=float)
 
         self._descriptors.update(json.loads(descriptors))
+        self._sidechain_id = matching_sidechain_id
 
         return True
 
@@ -222,12 +226,60 @@ class Rotamer:
             json.dump(data, f, indent=4)
 
     def to_sql(self, conn: sqlite3.Connection) -> None:
-        """Save the rotamer data in a SQLite database."""
+        """Save the rotamer data in a SQLite database.
+
+        The descriptors and geometries are saved as a new sidechain only if they were calculated for this rotamer.
+        Otherwise, the rotamer entry only refers to the existing sidechain they were copied from.
+        """
         cur = conn.cursor()
+        if self._sidechain_id == self._key:
+            cur.execute(
+                """
+                INSERT OR REPLACE INTO sidechains (sidechain_id, res, letter,
+                chi1, chi2, chi3, chi4, charge, tautomer, descriptors)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+                (
+                    self._key,
+                    self._dunbrack_data["res"],
+                    self._dunbrack_data["letter"],
+                    self._dunbrack_data["chi1"],
+                    self._dunbrack_data.get("chi2"),
+                    self._dunbrack_data.get("chi3"),
+                    self._dunbrack_data.get("chi4"),
+                    self._charge,
+                    self._tautomer,
+                    json.dumps(self._descriptors),
+                ),
+            )
+
+            if self._rotamer_coordinates is not None:
+                for i, (el, coord) in enumerate(
+                    zip(self._rotamer_elements, self._rotamer_coordinates)
+                ):
+                    cur.execute(
+                        """
+                        INSERT INTO rotamer_xyz (rotamer_id, atom_idx, element, x, y, z)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                        (self._key, i, el, *coord),
+                    )
+
+            for i, (el, coord) in enumerate(
+                zip(self._sidechainH_elements, self._sidechainH_coordinates)
+            ):
+                cur.execute(
+                    """
+                    INSERT INTO sidechainH_xyz (sidechain_id, atom_idx, element, x, y, z)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                    (self._key, i, el, *coord),
+                )
+
         cur.execute(
             """
             INSERT OR REPLACE INTO rotamers_data (rotamer_id, res, letter, phi, psi,
-            chi1, chi2, chi3, chi4, prob, charge, tautomer, descriptors)
+            chi1, chi2, chi3, chi4, prob, charge, tautomer, sidechain_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
@@ -243,31 +295,8 @@ class Rotamer:
                 self._dunbrack_data["prob"],
                 self._charge,
                 self._tautomer,
-                json.dumps(self._descriptors),
+                self._sidechain_id,
             ),
         )
-
-        if self._rotamer_coordinates is not None:
-            for i, (el, coord) in enumerate(
-                zip(self._rotamer_elements, self._rotamer_coordinates)
-            ):
-                cur.execute(
-                    """
-                    INSERT INTO rotamer_xyz (rotamer_id, atom_idx, element, x, y, z)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                    (self._key, i, el, *coord),
-                )
-
-        for i, (el, coord) in enumerate(
-            zip(self._sidechainH_elements, self._sidechainH_coordinates)
-        ):
-            cur.execute(
-                """
-                INSERT INTO sidechainH_xyz (rotamer_id, atom_idx, element, x, y, z)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """,
-                (self._key, i, el, *coord),
-            )
 
         conn.commit()

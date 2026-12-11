@@ -52,3 +52,21 @@ def format_duration(seconds: float) -> str:
     minutes = (seconds_int % 3600) // 60
     secs = seconds_int % 60
     return f"{hours}h {minutes}m {secs}s"
+
+
+def parse_rotamer_id(rotamer_id: str) -> tuple[str, int, str | None]:
+    """Split a rotamer ID with species information into its Dunbrack ID, charge and tautomer.
+    Args:
+        rotamer_id: ID of the rotamer with species information
+    Returns:
+        Tuple (Dunbrack ID, charge, tautomer), tautomer being None if not specified in the ID
+    """
+    rotamer_id_dunbrack = rotamer_id.split("c")[0]
+    species_info = rotamer_id.split("c")[-1]
+    if "t" in species_info:
+        charge = int(species_info.split("t")[0])
+        tautomer = species_info.split("t")[-1]
+    else:
+        charge = int(species_info)
+        tautomer = None
+    return rotamer_id_dunbrack, charge, tautomer

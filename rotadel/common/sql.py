@@ -6,9 +6,23 @@ import pandas as pd
 
 from rotadel.common.config import get_sql_path
 
+# Elements and coordinates of a rotamer, by table:
+# - the whole rotamer geometry is only stored for the rotamer whose sidechain was calculated
+# - the sidechain-H geometry is shared by all rotamers with the same sidechain
+XYZ_QUERIES = {
+    "rotamer_xyz": """SELECT element, x, y, z FROM rotamer_xyz
+        WHERE rotamer_id = ? ORDER BY atom_idx;""",
+    "sidechainH_xyz": """SELECT x.element, x.x, x.y, x.z FROM sidechainH_xyz x
+        JOIN rotamers_data r ON r.sidechain_id = x.sidechain_id
+        WHERE r.rotamer_id = ? ORDER BY x.atom_idx;""",
+}
+
 
 def init_sql_db(db_path: str | Path) -> None:
     """Create a SQLite database with the necessary tables for rotamer data.
+
+    Rotamers differing only by their backbone angles (phi, psi) have the same sidechain (same residue, chi angles,
+    charge and tautomer): its geometries and descriptors are stored once, and the rotamers refer to it by its ID.
     Args:
         db_path: path to the SQLite database file
     """
@@ -16,37 +30,41 @@ def init_sql_db(db_path: str | Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         cur = conn.cursor()
-        cur.execute(
-            """
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sidechains (
+                sidechain_id TEXT PRIMARY KEY,
+                res TEXT, letter TEXT,
+                chi1 REAL, chi2 REAL, chi3 REAL, chi4 REAL,
+                charge INTEGER, tautomer TEXT,
+                descriptors TEXT
+            )
+        """)
+        cur.execute("""
             CREATE TABLE IF NOT EXISTS rotamers_data (
                 rotamer_id TEXT PRIMARY KEY,
                 res TEXT, letter TEXT, phi REAL, psi REAL,
                 chi1 REAL, chi2 REAL, chi3 REAL, chi4 REAL,
                 prob REAL, charge INTEGER, tautomer TEXT,
-                descriptors TEXT
+                sidechain_id TEXT,
+                FOREIGN KEY (sidechain_id) REFERENCES sidechains(sidechain_id)
             )
-        """
-        )
-        cur.execute(
-            """
+        """)
+        cur.execute("""
             CREATE TABLE IF NOT EXISTS rotamer_xyz (
                 rotamer_id TEXT, atom_idx INTEGER, element TEXT,
                 x REAL, y REAL, z REAL,
                 PRIMARY KEY (rotamer_id, atom_idx),
                 FOREIGN KEY (rotamer_id) REFERENCES rotamers_data(rotamer_id)
             )
-        """
-        )
-        cur.execute(
-            """
+        """)
+        cur.execute("""
             CREATE TABLE IF NOT EXISTS sidechainH_xyz (
-                rotamer_id TEXT, atom_idx INTEGER, element TEXT,
+                sidechain_id TEXT, atom_idx INTEGER, element TEXT,
                 x REAL, y REAL, z REAL,
-                PRIMARY KEY (rotamer_id, atom_idx),
-                FOREIGN KEY (rotamer_id) REFERENCES rotamers_data(rotamer_id)
+                PRIMARY KEY (sidechain_id, atom_idx),
+                FOREIGN KEY (sidechain_id) REFERENCES sidechains(sidechain_id)
             )
-        """
-        )
+        """)
     conn.commit()
 
 
@@ -61,7 +79,12 @@ def display_rotamer_data(rotamer_id: str, sql_path: str | Path | None = None) ->
 
     with sqlite3.connect(sql_path) as conn:
         cursor = conn.cursor()
-    cursor.execute("SELECT * FROM rotamers_data WHERE rotamer_id = ?;", (rotamer_id,))
+    cursor.execute(
+        """SELECT r.*, s.descriptors FROM rotamers_data r
+        JOIN sidechains s ON s.sidechain_id = r.sidechain_id
+        WHERE r.rotamer_id = ?;""",
+        (rotamer_id,),
+    )
     columns_names = [desc[0] for desc in cursor.description]
     for row in cursor.fetchall():
         rotamer_data = dict(zip(columns_names, row))
@@ -90,10 +113,7 @@ def print_xyz_from_sql(
         rotamer_id: ID of the rotamer to query
     """
     print(f"\t{table_name}:")
-    cursor.execute(
-        f"SELECT element, x, y, z FROM {table_name} WHERE rotamer_id = ? ORDER BY atom_idx;",
-        (rotamer_id,),
-    )
+    cursor.execute(XYZ_QUERIES[table_name], (rotamer_id,))
     for row in cursor.fetchall():
         element, x, y, z = row
         print(f"\t\t{element:<2} ({x:.3f}, {y:.3f}, {z:.3f})")
@@ -106,7 +126,9 @@ def get_xyz_from_sql(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Get XYZ coordinates of specified rotamer from SQL database.
     Args:
-        table_name: name of the table containing xyz data
+        table_name: name of the table containing xyz data ("sidechainH_xyz" or "rotamer_xyz").
+            The whole rotamer geometry ("rotamer_xyz") is only available for rotamers whose side chain was calculated
+            (rotamer ID = sidechain ID)
         rotamer_id: ID of the rotamer to query
         sql_path: path to the SQL database file
     Returns:
@@ -117,10 +139,7 @@ def get_xyz_from_sql(
 
     with sqlite3.connect(sql_path) as conn:
         cursor = conn.cursor()
-    cursor.execute(
-        f"SELECT element, x, y, z FROM {table_name} WHERE rotamer_id = ? ORDER BY atom_idx;",
-        (rotamer_id,),
-    )
+    cursor.execute(XYZ_QUERIES[table_name], (rotamer_id,))
     rows = cursor.fetchall()
     elements = np.array([row[0] for row in rows])
     coords = np.array([[row[1], row[2], row[3]] for row in rows], dtype=float)
@@ -145,10 +164,12 @@ def get_descriptors(
     if sql_path is None:
         sql_path = get_sql_path()
 
-    query = """SELECT rotamer_id, res, charge, tautomer, descriptors FROM rotamers_data
-            WHERE (? IS NULL OR res = ?)
-            AND (? IS NULL OR charge = ?)
-            AND (? IS NULL OR tautomer IS ?)"""
+    query = """SELECT r.rotamer_id, r.res, r.charge, r.tautomer, s.descriptors FROM rotamers_data r
+            JOIN sidechains s ON s.sidechain_id = r.sidechain_id
+            WHERE (? IS NULL OR r.res = ?)
+            AND (? IS NULL OR r.charge = ?)
+            AND (? IS NULL OR r.tautomer IS ?)
+            ORDER BY r.rowid"""
     params = (res, res, charge, charge, tautomer, tautomer)
     with sqlite3.connect(sql_path) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -183,7 +204,7 @@ def get_descriptors_names(
 
     with sqlite3.connect(sql_path) as conn:
         cur = conn.cursor()
-        cur.execute("SELECT descriptors FROM rotamers_data LIMIT 1")
+        cur.execute("SELECT descriptors FROM sidechains LIMIT 1")
         row = cur.fetchone()
         descriptors_names = list(json.loads(row[0]).keys())
 
@@ -210,3 +231,12 @@ def count_rotamers_in_sql(sql_path: Path | str | None = None) -> int:
         cur.execute("SELECT rotamer_id FROM rotamers_data;")
         rotamer_ids = [row[0] for row in cur.fetchall()]
     return len(rotamer_ids)
+
+
+def count_sidechains_in_sql(sql_path: Path | str | None = None) -> int:
+    """Count the number of unique sidechains (with calculated geometries and descriptors) in the SQL database."""
+    if sql_path is None:
+        sql_path = get_sql_path()
+
+    with sqlite3.connect(sql_path) as conn:
+        return conn.execute("SELECT COUNT(*) FROM sidechains;").fetchone()[0]
