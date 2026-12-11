@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from multiprocessing import Pool
 from functools import lru_cache
@@ -772,7 +773,16 @@ def query_average(
             (aa_letter, charge, tautomer),
         )
 
-        avg_descriptors = {}
+        # Normalised backbone probability of each (phi, psi), looked up in constant time
+        backbone_prob_lookup = dict(
+            zip(
+                zip(backbone_probs["phi"], backbone_probs["psi"]),
+                backbone_probs["norm_prob"],
+            )
+        )
+
+        # Sum the probabilities of all rotamers sharing a sidechain => its descriptors are weighted only once
+        sidechain_probs = defaultdict(float)
         all_rotamer_probs = []
         for prob_sidechain, phi, psi, sidechain_id in cur.fetchall():
 
@@ -780,15 +790,16 @@ def query_average(
             if aa_letter in ["A", "G"]:
                 prob_backbone = 1.0
             else:
-                prob_backbone = backbone_probs.loc[
-                    (backbone_probs["phi"] == phi) & (backbone_probs["psi"] == psi),
-                    "norm_prob",
-                ].values[0]
+                prob_backbone = backbone_prob_lookup[(phi, psi)]
 
             prob_rotamer = prob_sidechain * prob_backbone
             all_rotamer_probs.append(prob_rotamer)
+            sidechain_probs[sidechain_id] += prob_rotamer
+
+        avg_descriptors = {}
+        for sidechain_id, prob_total in sidechain_probs.items():
             calc_weighted_desc(
-                avg_descriptors, prob_rotamer, sidechains_descriptors[sidechain_id]
+                avg_descriptors, prob_total, sidechains_descriptors[sidechain_id]
             )
 
         prob_sum = sum(all_rotamer_probs)
