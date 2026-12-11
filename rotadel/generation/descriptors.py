@@ -109,7 +109,9 @@ def calc_descriptors(
     descriptors["v_bur"] = round(bv.fraction_buried_volume, 4)
 
     # Solvent accessible surface area
-    sasa = SASA(sidechain_el, sidechain_coords)
+    # `density`: area per point (Å²) on the atomic spheres -> set smaller than default
+    # otherwise SASA values computed with Morfeus change too much with the molecule's orientation
+    sasa = SASA(sidechain_el, sidechain_coords, density=0.001)
     sasa_polar = 0
     sasa_unpolar = 0
     for i, atom in enumerate(sidechain_el):
@@ -143,7 +145,9 @@ def calc_descriptors(
     descriptors["charge_tot"] = charge
 
     # Dispersion descriptor
-    dispersion = Dispersion(sidechain_el, sidechain_coords)
+    # `density`: area per point (Å²) on the vdW surface -> set smaller than default
+    # otherwise P_int values computed with Morfeus change too much with the molecule's orientation
+    dispersion = Dispersion(sidechain_el, sidechain_coords, density=0.001)
     descriptors["p_int"] = round(dispersion.p_int, 3)
 
     # xTB descriptors
