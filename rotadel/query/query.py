@@ -350,7 +350,7 @@ def query_closest(
     Give target residue either by its PDB residue sequence number (`pdb_res_num`) or by its position in the sequence
     (`res_position`, with `start_pdb_res_num` if the sequence does not start at 1 in the PDB file).
     Args:
-        pdb_file: PDB file containning the target residue
+        pdb_file: PDB file containning the target residue (if contains several structures, only the first one is used)
         pdb_res_num: residue sequence number of the target residue in the PDB file
         res_position: position of the target residue in the amino acid sequence
         start_pdb_res_num: residue sequence number of the first residue of the target chain in the PDB file.
@@ -385,6 +385,11 @@ def query_closest(
         pdb_res_num = res_position + start_pdb_res_num - 1
 
     traj = md.load(pdb_file, standard_names=False)
+    if traj.n_frames > 1:
+        warnings.warn(
+            f"{traj.n_frames} structures found in {pdb_file}: the chi angles are taken from the first one only.",
+            stacklevel=2,
+        )
     target_res = next(
         (
             r
