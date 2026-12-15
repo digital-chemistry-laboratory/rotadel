@@ -796,16 +796,19 @@ def query_average(
             all_rotamer_probs.append(prob_rotamer)
             sidechain_probs[sidechain_id] += prob_rotamer
 
-        avg_descriptors = {}
-        for sidechain_id, prob_total in sidechain_probs.items():
-            calc_weighted_desc(
-                avg_descriptors, prob_total, sidechains_descriptors[sidechain_id]
-            )
-
         prob_sum = sum(all_rotamer_probs)
         if not np.isclose(prob_sum, 1.0, atol=0.01):
             raise ValueError(
                 f"Sum of all rotamer probabilities is {prob_sum}, expected approximately 1.0"
+            )
+
+        # Renormalise so that weights sum to 1, otherwise discarded rotamers contribute value of 0 to avg descriptors
+        avg_descriptors = {}
+        for sidechain_id, prob_total in sidechain_probs.items():
+            calc_weighted_desc(
+                avg_descriptors,
+                prob_total / prob_sum,
+                sidechains_descriptors[sidechain_id],
             )
 
         # Sidechain charge is constant across rotamers => override accumulated sum with exact value

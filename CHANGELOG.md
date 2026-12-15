@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `query_average` neighbours given by recognised PDB residue names no longer raise an error
 - `query_closest_rmsd` (deprecated) called `get_xyz_from_sql` with wrong arguments
 - Rotamers with the same side-chain calculated in different generation batches had slightly different geometries: they now share the geometry and descriptors of the side-chain's first calculation, independently of batch split
+- `query_average` renormalises the rotamer probabilities by their sum, so that the rotamers discarded for missing chi angles no longer contribute a descriptor value of 0 to the average
 - SASA and P_int calculated with finer Morfeus point densities, reducing their numerical dependence on the molecule orientation
 
 ## [0.1.0] - 2026-09-24
