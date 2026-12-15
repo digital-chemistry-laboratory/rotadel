@@ -1,4 +1,5 @@
 from morfeus import BuriedVolume, SASA, Sterimol, ConeAngle, Dispersion, XTB
+from morfeus.data import atomic_masses, atomic_numbers
 from morfeus.typing import Array1DStr, Array2DFloat
 import numpy as np
 from rdkit import Chem
@@ -151,7 +152,12 @@ def calc_descriptors(
     descriptors["p_int"] = round(dispersion.p_int, 3)
 
     # xTB descriptors
-    xtb = XTB(sidechain_el, sidechain_coords, charge=charge, solvent=solvent)
+    # Centre the geometry on centre of mass so that calculated dipole is independent from molecule position in space
+    masses = np.array([atomic_masses[atomic_numbers[el]] for el in sidechain_el])
+    centred_coords = sidechain_coords - np.average(
+        sidechain_coords, axis=0, weights=masses
+    )
+    xtb = XTB(sidechain_el, centred_coords, charge=charge, solvent=solvent)
     descriptors["homo"] = round(xtb.get_homo(), 5)
     descriptors["lumo"] = round(xtb.get_lumo(), 5)
     descriptors["electron_affinity"] = round(xtb.get_ea(), 4)

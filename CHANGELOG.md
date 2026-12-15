@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `query_average` renormalises the rotamer probabilities by their sum, so that the rotamers discarded for missing chi angles no longer contribute a descriptor value of 0 to the average
 - Backbone probabilities: the 5°x5° NDRD probabilities are summed into the 10°x10° cells of the rotamer library grid, instead of keeping only the entries at 10° intervals and renormalising them
 - SASA and P_int calculated with finer Morfeus point densities, reducing their numerical dependence on the molecule orientation
+- Centre molecule on its centre of mass to not have dipole depend on molecule's position relative to the coordinate origin
 
 ## [0.1.0] - 2026-09-24
 
