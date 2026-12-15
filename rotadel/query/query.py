@@ -24,6 +24,10 @@ from rotadel.common.constants import (
     THREE_TO_ONE_AA,
 )
 
+# Fraction of cis proline in Dunbrack rotamer library (1786/33450)
+# -> used to combine trans (PRO) and cis (CPR) proline backbone distributions of NDRD library
+CIS_PROLINE_FRACTION = 0.0534
+
 
 def charge_from_ph(residue: str, pH: float) -> int:
     """Deduce sidechain charge at a given pH from sidechain pKa.
@@ -844,7 +848,7 @@ def parse_ndrd(
     if right_neighbour is not None:
         right_neighbour = _get_three_letters_code(right_neighbour)
 
-    # Treat trans (PRO) and cis (CPR) prolines together
+    # Treat trans (PRO) and cis (CPR) prolines together, weighted by their occurrence
     target_res = [residue] if residue != "PRO" else [residue, "CPR"]
 
     # Get backbone probabilities from the NDRD library for a given residue...
@@ -861,7 +865,8 @@ def parse_ndrd(
             & (ndrd_step_10["neighbour_res"] == neigh)
         ].copy()
 
-        # For proline, sum CPR and PRO probabilities
+        # For proline, combine the CPR and PRO probabilities. Both distributions are normalised separately in the NDRD
+        # library, so they are weighted by the fraction of cis prolines in Dunbrack rotamer library
         if "CPR" in res:
             prob_pro = (
                 sub_df[sub_df["res"] == "PRO"]
@@ -875,7 +880,9 @@ def parse_ndrd(
                 .reindex(index=phi_vals, columns=psi_vals)
                 .to_numpy()
             )
-            prob_pro_cpr = prob_pro + prob_cpr
+            prob_pro_cpr = (
+                1 - CIS_PROLINE_FRACTION
+            ) * prob_pro + CIS_PROLINE_FRACTION * prob_cpr
             log_pro_cpr = -np.log(prob_pro_cpr)
             sub_df = pd.DataFrame(
                 {
