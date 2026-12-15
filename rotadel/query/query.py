@@ -48,12 +48,11 @@ def charge_from_ph(residue: str, pH: float) -> int:
 
     if residue in SIDECHAIN_PKA:
         pKa = SIDECHAIN_PKA[residue]
-        if residue in ("D", "E"):
+        # Decided convention: at pH = pKa, protonated form is taken
+        if residue in ("D", "E", "C"):
             charge = -1 if pH > pKa else 0
-        elif residue == "C":
-            charge = 0 if pH < pKa else -1
         elif residue in ("K", "H"):
-            charge = +1 if pH < pKa else 0
+            charge = 0 if pH > pKa else +1
     else:
         charge = RES_SPECIES[ONE_TO_THREE_AA[residue]]["charge"]
 
