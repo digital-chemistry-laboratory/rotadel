@@ -28,6 +28,16 @@ from rotadel.common.constants import (
 # -> used to combine trans (PRO) and cis (CPR) proline backbone distributions of NDRD library
 CIS_PROLINE_FRACTION = 0.0534
 
+# Residues whose terminal group holds two equivalent atoms (Asp OD1/OD2, Glu OE1/OE2, Phe and Tyr CD1/CD2):
+# naming them one way or the other changes the corresponding chi angle by 180 degrees, so the library restricts
+# it to a half turn, following the IUPAC convention. Angle number (1-based) and window kept in the library.
+SYMMETRIC_CHI_WINDOW = {
+    "D": (2, -90.0, 90.0),
+    "E": (3, -90.0, 90.0),
+    "F": (2, -30.0, 150.0),
+    "Y": (2, -30.0, 150.0),
+}
+
 
 def charge_from_ph(residue: str, pH: float) -> int:
     """Deduce sidechain charge at a given pH from sidechain pKa.
@@ -350,7 +360,8 @@ def query_closest(
     Give target residue either by its PDB residue sequence number (`pdb_res_num`) or by its position in the sequence
     (`res_position`, with `start_pdb_res_num` if the sequence does not start at 1 in the PDB file).
     Args:
-        pdb_file: PDB file containning the target residue (if contains several structures, only the first one is used)
+        pdb_file: PDB file containning the target residue (if it contains several structures, only the first one is
+            used, and of an atom deposited with alternate locations, only its first location)
         pdb_res_num: residue sequence number of the target residue in the PDB file
         res_position: position of the target residue in the amino acid sequence
         start_pdb_res_num: residue sequence number of the first residue of the target chain in the PDB file.
@@ -388,6 +399,21 @@ def query_closest(
     if traj.n_frames > 1:
         warnings.warn(
             f"{traj.n_frames} structures found in {pdb_file}: the chi angles are taken from the first one only.",
+            stacklevel=2,
+        )
+    # Of residues deposited with several conformers, mdtraj keeps only the first location of each atom
+    with open(pdb_file) as pdb:
+        alt_locs = {
+            line[16]
+            for line in pdb
+            if line.startswith(("ATOM", "HETATM"))
+            and len(line) > 16
+            and line[16] != " "
+        }
+    if alt_locs:
+        warnings.warn(
+            f"Alternate locations {sorted(alt_locs)} found in {pdb_file}: "
+            "only the first location of each atom is used.",
             stacklevel=2,
         )
     target_res = next(
@@ -430,6 +456,20 @@ def query_closest(
 
     nb_chis = NUMBER_OF_CHI_ANGLES[target_letter]
     target_chis = _compute_chis(traj, pdb_res_num, nb_chis, chain)
+
+    # An angle outside the window of `SYMMETRIC_CHI_WINDOW` means the two equivalent atoms of the terminal group are
+    # named the other way round: the angles distance below cannot recognise it as the same side chain
+    if target_letter in SYMMETRIC_CHI_WINDOW:
+        chi_number, low, high = SYMMETRIC_CHI_WINDOW[target_letter]
+        chi_value = target_chis[chi_number - 1]
+        if chi_value is not None and not low <= chi_value <= high:
+            warnings.warn(
+                f"chi{chi_number} of residue {pdb_res_num} ({target_name}) is {chi_value:.1f} degrees, outside the "
+                f"[{low:.0f}, {high:.0f}] window the library uses for this residue: its two equivalent terminal atoms "
+                "are named the other way round. Swap their names or add 180 degrees to the angle for a meaningful "
+                "match.",
+                stacklevel=2,
+            )
 
     rotamer_ids, chi_array, descriptors_list = _get_rotamers_cached(
         str(sql_path), target_letter, charge, tautomer
